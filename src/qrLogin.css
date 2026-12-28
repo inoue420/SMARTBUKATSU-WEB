@@ -10,7 +10,7 @@
   justify-content: center;
   padding: 36px 20px;
 }
-.login header, .status, .timer, .refresh, .actions, .demo {
+.login header, .status, .timer, .refresh {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -27,7 +27,7 @@
   padding-left: 12px;
   margin-left: 4px;
 }
-.card, .demo { width: min(926px, 100%); }
+.card { width: min(926px, 100%); }
 .card {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -74,7 +74,6 @@
 .stage { min-height: 280px; max-width: 282px; }
 .stage b { display: block; font: bold 52px/1.4 monospace; letter-spacing: .16em; padding-left: .16em; }
 .stage span { width: 70px; border-radius: 50%; font: bold 40px/70px Arial; }
-.ok { background: #e8f8ef; color: #098454; }
 .frame {
   padding: 17px;
   background: linear-gradient(#098454 0 0) center/100% 100% no-repeat;
@@ -96,7 +95,7 @@
   width: min(204px, 59vw);
   fill: #102b25;
   background: white;
-  box-shadow: 0 -20px white, 0 20px white;
+  image-rendering: pixelated;
 }
 .timer { font-size: 14px; color: #50665f; }
 .timer strong { color: #142e28; font: bold 20px Arial; font-variant-numeric: tabular-nums; }
@@ -122,9 +121,8 @@
   padding: 14px;
 }
 .login .refresh:hover { background: #055d3b; }
-.demo { margin-top: 24px; justify-content: space-between; flex-wrap: wrap; color: #4f665e; font-size: 13px; min-height: 40px; }
-.demo strong { color: #25483d; margin-right: 12px; }
-.actions { flex-wrap: wrap; }
+.environment { background: #fff2e3; color: #784115; text-align: center; padding: 6px; }
+.login .refresh:disabled { background: #526962; cursor: wait; }
 @media (max-width: 800px) {
   .login { padding: 24px 12px; }
   .login header { margin-bottom: 20px; font-size: 21px; }
@@ -136,5 +134,4 @@
   .court, .instructions br { display: none; }
   .panel { padding: 24px 12px; }
   .stage { min-height: 265px; }
-  .demo { margin-top: 16px; }
 }
