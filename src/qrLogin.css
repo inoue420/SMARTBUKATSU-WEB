@@ -1,0 +1,140 @@
+.login {
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: #f3f8f6;
+  color: #142e28;
+  font: 16px/1.65 "Yu Gothic UI", "Hiragino Sans", sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 20px;
+}
+.login header, .status, .timer, .refresh, .actions, .demo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.login header {
+  margin-bottom: 30px;
+  font: italic 900 24px Arial, sans-serif;
+  letter-spacing: -.8px;
+}
+.login small {
+  font: bold 13px sans-serif;
+  color: #326457;
+  border-left: 1px solid #b8cdc6;
+  padding-left: 12px;
+  margin-left: 4px;
+}
+.card, .demo { width: min(926px, 100%); }
+.card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: white;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 16px 55px #16463212, 0 2px 6px #16463209;
+}
+.instructions {
+  position: relative;
+  color: white;
+  padding: 53px clamp(26px, 4vw, 50px) 135px;
+  background: linear-gradient(137deg,#07543f,#098552);
+}
+.instructions h1 { margin: 0; font-size: clamp(24px,3vw,32px); letter-spacing: .02em; }
+.instructions p { color: #dbf8ea; font-size: 14px; margin: 6px 0 35px; }
+.instructions ol { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+.instructions li { position: relative; padding-left: 46px; min-height: 31px; counter-increment: step; font-weight: 600; font-size: 15px; }
+.instructions li + li { margin-top: 24px; }
+.instructions li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  background: #d1ffac;
+  color: #154d35;
+  width: 31px;
+  height: 31px;
+  text-align: center;
+  border-radius: 50%;
+  font: bold 16px/31px Arial;
+}
+.court { position: absolute; bottom: 0; left: 0; width: 100%; }
+.panel, .stage { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.panel { padding: 36px 16px; text-align: center; }
+.status {
+  color: #08673f;
+  background: #e8f8ef;
+  padding: 5px 16px;
+  border-radius: 30px;
+  font-size: 14px;
+}
+.status::before { content: ''; background: currentColor; width: 8px; height: 8px; border-radius: 50%; }
+.warning, .issue { color: #994913; background: #fff2e3; }
+.stage { min-height: 280px; max-width: 282px; }
+.stage b { display: block; font: bold 52px/1.4 monospace; letter-spacing: .16em; padding-left: .16em; }
+.stage span { width: 70px; border-radius: 50%; font: bold 40px/70px Arial; }
+.ok { background: #e8f8ef; color: #098454; }
+.frame {
+  padding: 17px;
+  background: linear-gradient(#098454 0 0) center/100% 100% no-repeat;
+  position: relative;
+  border-radius: 14px;
+}
+.frame::before, .frame::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 10px;
+  background: white;
+}
+.frame::after { inset: 28px -1px; }
+.code {
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: min(204px, 59vw);
+  fill: #102b25;
+  background: white;
+  box-shadow: 0 -20px white, 0 20px white;
+}
+.timer { font-size: 14px; color: #50665f; }
+.timer strong { color: #142e28; font: bold 20px Arial; font-variant-numeric: tabular-nums; }
+.login button {
+  cursor: pointer;
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #bed4cb;
+  padding: 8px 13px;
+  color: #25483d;
+  font: bold 13px/1.5 sans-serif;
+}
+.login button:hover { background: #e2f4eb; }
+.login button:focus-visible { outline: 3px solid #255cc2; outline-offset: 3px; }
+.login .refresh {
+  margin-top: 22px;
+  background: #08784c;
+  color: white;
+  border: none;
+  width: min(280px,100%);
+  justify-content: center;
+  font-size: 16px;
+  padding: 14px;
+}
+.login .refresh:hover { background: #055d3b; }
+.demo { margin-top: 24px; justify-content: space-between; flex-wrap: wrap; color: #4f665e; font-size: 13px; min-height: 40px; }
+.demo strong { color: #25483d; margin-right: 12px; }
+.actions { flex-wrap: wrap; }
+@media (max-width: 800px) {
+  .login { padding: 24px 12px; }
+  .login header { margin-bottom: 20px; font-size: 21px; }
+  .card, .demo { max-width: 460px; grid-template-columns: 100%; }
+  .instructions { padding: 22px; }
+  .instructions p { margin-bottom: 16px; }
+  .instructions li { font-size: 14px; padding-left: 41px; }
+  .instructions li + li { margin-top: 10px; }
+  .court, .instructions br { display: none; }
+  .panel { padding: 24px 12px; }
+  .stage { min-height: 265px; }
+  .demo { margin-top: 16px; }
+}
