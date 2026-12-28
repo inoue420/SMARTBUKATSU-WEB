@@ -1,48 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { httpsCallable } from 'firebase/functions'
+import { signInWithCustomToken } from 'firebase/auth'
+import QRCode from 'qrcode'
+import type { Client } from './firebase'
 import './qrLogin.css'
 
 const labels = {
+  issuing: 'QRコードを発行しています…',
   scan: '読み取り待ち',
   pending: '承認待ち',
-  success: 'ログイン成功',
+  redeeming: 'ログインしています…',
   denied: 'ログインが拒否されました',
   expired: '有効期限が切れました',
-  error: '通信エラー',
+  error: '通信に失敗しました',
+  limited: '発行回数の上限に達しました',
 }
 type Phase = keyof typeof labels
-const messages = {
-  pending: 'スマホで確認番号を照合し、ログインを許可してください。',
-  success: '模擬ログインが完了しました。実際のログインは行われていません。',
-  denied: 'もう一度ログインするには、新しいQRコードを発行してください。',
-  expired: 'QRコードを更新して、もう一度読み取ってください。',
-  error: '接続を確認してから、もう一度お試しください。',
-}
-const lifetime = 180
-
-// Decorative modules only. No payload, URL or QR encoder.
-function SampleCode({ seed }: { seed: number }) {
-  let bits = seed
-  let path = ''
-  for (let y = 0; y < 29; y++) {
-    for (let x = 0; x < 29; x++) {
-      if ((x < 8 && y > 20) || (y < 8 && (x < 8 || x > 20))) continue
-      bits = (Math.imul(bits, 1664525) + 1013904223) >>> 0
-      if (bits >>> 31) path += `M${x} ${y}h1v1h-1z`
-    }
-  }
-  return <svg className="code" viewBox="0 0 29 29" role="img" aria-label="読み取れない見本のQRコード">
-    <path d={path} />
-    {[[0,0],[22,0],[0,22]].map(([x,y]) =>
-      <g key={x+y*29} transform={`translate(${x} ${y})`}>
-        <rect width="7" height="7" rx=".6" />
-        <rect x="1" y="1" width="5" height="5" fill="white" />
-        <rect x="2" y="2" width="3" height="3" rx=".3" />
-      </g>)}
-    <rect x="10.5" y="10.5" width="8" height="8" rx="1.6" fill="white"/>
-    <rect x="11.2" y="11.2" width="6.6" height="6.6" rx="1.2" fill="#098454"/>
-    <use href="#mark" x="12" y="12" width="5" height="5" fill="white"/>
-  </svg>
-}
+type Key = { id: string, secret: string }
+type Request = Key & { number: string, lifetime: number }
 
 function Instructions() {
   return <section className="instructions">
@@ -67,31 +42,92 @@ function Instructions() {
   </section>
 }
 
-export default function QrLogin() {
-  const [phase, setPhase] = useState<Phase>('scan')
-  const [deadline, setDeadline] = useState(() => Date.now() + lifetime * 1000)
-  const [seconds, setSeconds] = useState(lifetime)
+export default function QrLogin({ client }: { client: Client }) {
+  const [phase, setPhase] = useState<Phase>('issuing')
+  const [image, setImage] = useState('')
+  const [number, setNumber] = useState('')
+  const [seconds, setSeconds] = useState(0)
+  const [generation, setGeneration] = useState(0)
+  const previous = useRef<Key | null>(null)
   const active = phase === 'scan' || phase === 'pending'
+  const busy = phase === 'issuing' || phase === 'redeeming'
 
   useEffect(() => {
-    if (!active) return
-    function tick() {
-      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
-      setSeconds(left)
-      if (!left) setPhase('expired')
+    let cancelled = false
+    let timer: number
+    let countdown: number
+    const options = { timeout: 15000 }
+    const issue = httpsCallable<{previous: Key | null}, Request>(client.functions, 'issueQrLogin', options)
+    const status = httpsCallable<Key & {action: 'status'}, {state: 'scan' | 'pending' | 'approved' | 'expired' | 'denied'}>(client.functions, 'checkQrLogin', options)
+    const redeem = httpsCallable<Key & {action: 'redeem'}, {token: string}>(client.functions, 'checkQrLogin', options)
+
+    function stop() {
+      cancelled = true
+      clearTimeout(timer)
+      clearInterval(countdown)
     }
-    const timer = window.setInterval(tick, 250)
-    return () => window.clearInterval(timer)
-  }, [active, deadline])
+
+    function finish(next: Phase) {
+      if (cancelled) return
+      stop()
+      setPhase(next)
+    }
+
+    async function run() {
+      const started = Date.now()
+      const { data } = await issue({ previous: previous.current })
+      if (cancelled) return
+      const key = { id: data.id, secret: data.secret }
+      previous.current = key
+      const url = 'https://sharprise.jp/smartbukatsu/web-login/?id=' + encodeURIComponent(key.id)
+      const src = await QRCode.toDataURL(url, { width: 408, margin: 4 })
+      if (cancelled) return
+      setImage(src)
+      setNumber(data.number)
+      setPhase('scan')
+      function tick() {
+        const left = Math.ceil((started + data.lifetime - Date.now()) / 1000)
+        if (left <= 0) {
+          previous.current = null
+          finish('expired')
+        } else setSeconds(left)
+      }
+      countdown = window.setInterval(tick, 500)
+      tick()
+
+      async function poll() {
+        if (cancelled) return
+        const { data: { state } } = await status({ ...key, action: 'status' })
+        if (cancelled) return
+        if (state === 'expired' || state === 'denied') {
+          previous.current = null
+          return finish(state)
+        }
+        if (state === 'approved') {
+          clearInterval(countdown)
+          setPhase('redeeming')
+          const result = await redeem({ ...key, action: 'redeem' })
+          if (!cancelled) await signInWithCustomToken(client.auth, result.data.token)
+          return
+        }
+        setPhase(state)
+        schedule(state === 'pending' ? 2000 : 4000)
+      }
+      function schedule(delay: number) {
+        if (!cancelled) timer = window.setTimeout(() => poll().catch(() => finish('error')), delay)
+      }
+      schedule(3000)
+    }
+    timer = window.setTimeout(() => run().catch(error => {
+      if (error.code === 'functions/permission-denied') previous.current = null
+      finish(error.code === 'functions/resource-exhausted' ? 'limited' : 'error')
+    }), 0)
+    return stop
+  }, [client, generation])
 
   function refresh() {
-    setDeadline(Date.now() + lifetime * 1000)
-    setSeconds(lifetime)
-    setPhase('scan')
-  }
-
-  function simulate(next: Phase) {
-    setPhase(Date.now() >= deadline ? 'expired' : next)
+    setPhase('issuing')
+    setGeneration(value => value + 1)
   }
 
   return <main className="login">
@@ -108,38 +144,21 @@ export default function QrLogin() {
     <div className="card">
       <Instructions/>
       <section className="panel" aria-label="ログイン状況">
-        <strong role="status" className={active || phase === 'success' ? 'status' : 'status warning'}>{labels[phase]}</strong>
+        <strong role="status" className={active || busy ? 'status' : 'status warning'}>{labels[phase]}</strong>
         <div className="stage">
-          {phase === 'scan' ? <div className="frame"><SampleCode seed={deadline}/></div> :
-            <>
-              {phase === 'pending' ? <div>確認番号<b>{1000 + deadline % 9000}</b></div> :
-                <span className={phase === 'success' ? 'ok' : 'issue'} aria-hidden="true">{phase === 'success' ? '✓' : '!'}</span>}
-              <p>{messages[phase]}</p>
-            </>}
+          {phase === 'scan' && <div className="frame"><img className="code" src={image} alt="スマホで読み取るログイン用QRコード"/></div>}
+          {phase === 'pending' && <div>確認番号<b>{number}</b><p>スマホと番号が一致する場合だけ、ログインを許可してください。</p></div>}
+          {!active && !busy && <p>{phase === 'limited' ? '1分ほど待ってからお試しください。' : '新しいQRコードを発行して、もう一度お試しください。'}</p>}
         </div>
         {active && <div className="timer">
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2"/></svg>
           残り時間 <strong>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</strong>
         </div>}
-        <button className="refresh" onClick={refresh}>
+        <button className="refresh" disabled={busy} onClick={refresh}>
           <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.3" fill="none" aria-hidden="true"><path d="M20 4v6h-6M20 10a8.3 8.3 0 1 0 0 5"/></svg>
-          {phase === 'error' ? '再試行' : phase === 'success' ? '最初に戻る' : 'QRコードを更新'}
+          {phase === 'error' ? '再試行' : 'QRコードを更新'}
         </button>
       </section>
     </div>
-    <section className="demo" aria-label="模擬操作">
-      <div><strong>デモ操作</strong>見本のため、実際の読み取りや認証はできません。</div>
-      <div className="actions">
-        {phase === 'scan' && <button onClick={() => simulate('pending')}>読み取りを模擬</button>}
-        {phase === 'pending' && <>
-          <button onClick={() => simulate('success')}>許可</button>
-          <button onClick={() => simulate('denied')}>拒否</button>
-        </>}
-        {active && <>
-          <button onClick={() => simulate('expired')}>期限切れ</button>
-          <button onClick={() => simulate('error')}>通信エラー</button>
-        </>}
-      </div>
-    </section>
   </main>
 }
